@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vibe Wars</title>
+  <script type="module" crossorigin src="./assets/index-xnoyV9gX.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-T75oCYz2.css">
+</head>
+
+<body>
+    <div id="turn-status" role="status" hidden></div>
+    <div id="minimap-overlay"></div>
+    <button id="end-turn-button" class="game-button">End Turn</button>
+    <script>
+        window.HEX_ENGINE_OPTIONS = {
+            loadModels: true,
+            enableDecorations: true,
+            enableUnitSystems: true,
+            enableRoads: true,
+        };
+    </script>
+    <!-- Single ESM entry point -- game.ts's import graph pulls in every
+         other module (constants, options, all hexengine systems, render,
+         etc.), so they no longer need their own <script type="module"> tags. -->
+</body>
+
+</html>
