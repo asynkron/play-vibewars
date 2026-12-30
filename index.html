@@ -6,8 +6,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Vibe Wars</title>
-  <script type="module" crossorigin src="./assets/index-BSwjnVCT.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CMKnOcfW.css">
+  <script type="module" crossorigin src="./assets/index-Bep-_DQ2.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/titleScreen-BzLUMN6r.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-DvOuF5b5.css">
 </head>
 
 <body>
@@ -22,9 +23,8 @@
             enableRoads: true,
         };
     </script>
-    <!-- Single ESM entry point -- game.ts's import graph pulls in every
-         other module (constants, options, all hexengine systems, render,
-         etc.), so they no longer need their own <script type="module"> tags. -->
+    <!-- The single ESM entry shows the briefing while game.ts and its
+         systems download. No separate module tags are needed. -->
 </body>
 
 </html>
