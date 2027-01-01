@@ -1,0 +1,30 @@
+VibeWars terrain textures
+
+The source textures are available from Poly Haven under CC0 1.0.
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Bed.webp and BedN.webp
+Gravel Road by Amal Kumar
+https://polyhaven.com/a/gravel_road
+
+Hay.webp and HayN.webp
+Withered Grass by Charlotte Baglioni
+https://polyhaven.com/a/withered_grass
+
+Herb.webp and HerbN.webp
+Leafy Grass by Charlotte Baglioni
+https://polyhaven.com/a/leafy_grass
+
+Litter.webp and LitterN.webp
+Forest Ground 04 by Rob Tuytel with adjustments by Rico Cilliers
+https://polyhaven.com/a/forest_ground_04
+
+moss.webp
+Mossy Rock by Rob Tuytel
+https://polyhaven.com/a/mossy_rock
+
+VibeWars combines diffuse colour with ambient occlusion for each ground
+material. Files ending in N.webp pack two OpenGL normal components in red
+and green and roughness in blue. The moss texture uses diffuse colour.
+All nine files were resized or compressed for the game.

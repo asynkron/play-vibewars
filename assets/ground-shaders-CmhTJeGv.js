@@ -279,7 +279,7 @@ var e=`
         return vec4(coastStone, coastHeight * 0.52);
     }
 
-    vec4 meadowSurface(vec2 gp, vec2 warp, vec3 worldNormal, float dryness, vec3 fade) {
+    vec4 proceduralMeadow(vec2 gp, vec2 warp, vec3 worldNormal, float dryness, vec3 fade) {
         // --- Grass: mottled meadow -- dark mossy hollows to worn
         // yellow-green, plus a fine blade-scale shimmer. Mixing between
         // two TINTS of the palette green (not scaling one) is what
@@ -381,6 +381,87 @@ var e=`
         return vec4(grassC, grassH);
     }
 
+    vec4 meadowSurface(vec2 gp, vec2 warp, vec3 worldNormal, float dryness, vec3 fade) {
+        if (uUseMeadow < 0.5) return proceduralMeadow(gp, warp, worldNormal, dryness, fade);
+        vec4 field = meadowField;
+        float dry = field.g, turf = field.b;
+        float fleck = groundNoise(gp * 55.0 + warp * 1.8);
+        float big = groundNoise(gp * 2.2 + 8.6);
+        float mid = groundFbm(gp * 8.1 + warp * 2.8);
+        vec2 uv=gp*vec2(1.,-1.);
+        vec2 leaf=uv*.57+.025*warp;
+        mat2 turn=mat2(.8,.6,-.6,.8);
+        vec2 litter=turn*uv*.56;
+        vec2 straw=uv*.83;
+        vec2 gravel=uv*.44;
+        vec3 herb=texture2D(uHerb,leaf).rgb, soil=texture2D(uLitter,litter).rgb;
+        vec3 hay=texture2D(uHay,straw).rgb;
+        vec3 nLeaf=texture2D(uHerbN,leaf).rgb, nHay=texture2D(uHayN,straw).rgb;
+        vec3 nSoil=texture2D(uLitterN,litter).rgb;
+        vec2 soilSlope=(nSoil.xy*2.-1.)*turn*1.12;
+        float irregular=.55*(mid-.48)+.26*(herb.g-.44)+.22*(fleck-.5);
+        float verge = field.r + irregular * .42;
+        float spread = smoothstep(.1,.8, turf+irregular);
+        float parched=smoothstep(.35,.91,dry+.48*(mid-.5)+.72*(hay.r-.63));
+        float bare=1.-smoothstep(.0,.32,turf + irregular * .76);
+        vec3 green=pow(herb/vec3(.538,.44,.30),vec3(1.32))*mix(vec3(.138,.176,.085),vec3(.214,.224,.108),dry);
+        vec3 dried=pow(hay/vec3(.635,.518,.415),vec3(1.24))*vec3(.277,.242,.136);
+        vec3 turfColour=mix(green,dried,parched*.82);
+        turfColour *= (.8+.34*mid+.07*fleck)*mix(.89,1.12,spread);
+        vec3 turfRelief=mix(nLeaf,nHay,parched*.82);
+        vec2 turfN=(turfRelief.xy*2.-1.)*1.14;
+        vec3 dirt=soil*vec3(.61,.624,.537)*(.74+.56*big);
+        vec3 base=mix(turfColour,dirt,bare*.87);
+        // Same clumps at every scale. Close roots only supply soft contact.
+        // As geometry thins, sunlit blade tips carry the meadow into the distance.
+        vec2 grassDetail=texture2D(uMeadowCover,boardUV).rg;
+        float grassRange=distance(cameraPosition,vGroundWorldPos);
+        float grassMix=1.-uShowTufts*(1.-smoothstep(5.5,13.8,grassRange));
+        vec3 tips=mix(vec3(.175,.251,.075),vec3(.348,.306,.139),dry);
+        base=mix(base,max(base,tips*(.84+.54*grassDetail.r)),grassMix*grassDetail.r*.82);
+        base*=1.-.35*uShowTufts*grassDetail.g*(1.-smoothstep(4.7,7.5,grassRange));
+        base = calibrateMaterialColor(base, uGrassCalibration / uPhotoParameters, uGrassCalibrationBalance / uPhotoBalance);
+        vec2 norm=mix(turfN,soilSlope,bare*.87);
+        float rough=mix(turfRelief.z,nSoil.z,bare*.87);
+        float cut=1.-smoothstep(.192,.455,verge);
+        float bank=.024*min(1.,turf+spread);
+        float soilH=mid*.062+(fleck-.5)*.006+soil.r*.014;
+        vec2 dx=dFdx(gravel),dy=dFdy(gravel);
+        if(cut==0.) {
+          fineSlope=norm*.98;
+          scanRough=clamp(rough+.19,.83,1.);
+          return vec4(base,soilH+bank+(herb.g-.44)*.018);
+        }
+        vec3 bed=textureGrad(uBed,gravel,dx,dy).rgb;
+        vec3 nBed=textureGrad(uBedN,gravel,dx,dy).rgb;
+        float wear=1.-smoothstep(.144,.29,verge);
+        float delta=field.a*.5+.024*(mid-.52)+.013*(soil.r-.31);
+        float tracks=1.-smoothstep(.009,.077,delta);
+        float rut=1.-smoothstep(.014,.047,delta+.009*(fleck-.5));
+        float crown=(1.-smoothstep(.008,.1,field.r)) * smoothstep(.23,.66,mid+.34*(big-.5)) * (1.-tracks);
+        // A continuous world-space tread pattern crossing every tile boundary.
+        float roll=gp.x*.82+gp.y;
+        float face=fract((roll+.31*delta)*18.5+.19*fleck+.28*mid);
+        float tread=(1.-smoothstep(.06,.27,abs(face-.5)))*rut*smoothstep(.24,.62,mid+.35*(big-.5));
+        vec3 dust=bed*vec3(.673,.758,.797)*(.72+.47*mid+.14*fleck);
+        vec3 track=mix(dirt,dust,wear);
+        track*=1.0-tracks*.25-rut*.14-tread*.205;
+        track=mix(track,turfColour*.93,crown*.81);
+
+        float poolLevel=.28*mid+.41*big+.08*fleck+.05*(1.-bed.r)+.18*groundNoise(gp*6.4+3.1)-2.34*delta+.11*(soil.r-.32);
+        localWet=cut*smoothstep(.47,.85,rut)*smoothstep(.576,.614,poolLevel)*(.40+.31*groundNoise(gp*11.));
+        track*=1.-.24*rut*smoothstep(.37,.54,poolLevel);
+
+        vec2 trackN=mix(soilSlope,nBed.xy*2.-1.,wear);
+        trackN=mix(trackN,turfN,crown*.81);
+        fineSlope=mix(norm*.98,trackN*1.27*(1.-.53*tracks),cut);
+        scanRough=clamp(mix(rough,mix(nSoil.z,nBed.z,wear),cut)+.19-tracks*cut*.03,.83,1.);
+
+
+        float grassH=soilH+mix(bank+(herb.g-.44)*.018, -.047*tracks-.016*rut+.019*crown-.009*tread,cut);
+        return vec4(mix(base,track,cut),grassH);
+    }
+
     vec4 lowland(vec2 gp, vec2 warp, vec3 worldNormal, float dryness, vec3 fade, float wLow) {
         // Inland grass can be below the normal grass band on authored maps.
         // Let water proximity, not low elevation alone, expose coastal rock.
@@ -440,6 +521,8 @@ var e=`
         // of drawing a dark outline between the two materials.
         float soilMask = smoothstep(0.14, 0.72, soilField);
         float grassMask = smoothstep(0.60, 0.96, turfField);
+        soilMask = max(soilMask, roadCoverage);
+        grassMask = max(grassMask, roadCoverage);
         gShoreStone = (1.0 - soilMask) * wLow;
         gGrassSurface = grassMask * wLow;
 
@@ -613,7 +696,8 @@ var e=`
         vec3 worldNormal = inverseTransformDirection(normalize(vTileNormal), viewMatrix);
         // Shared border wobble so the band lines meander organically
         // instead of tracing flat contour lines.
-        float wob = groundFbm(gp * 2.2) - 0.5;
+        vec4 fields = texture2D(uFields, boardUV);
+        float wob = uUseMeadow > 0.5 ? fields.b - 0.5 : groundFbm(gp * 2.2) - 0.5;
 
         // Band masks up the height ladder. These MUST track
         // TerrainSystem's baseHeight/heightVariation table: the shader
@@ -643,6 +727,9 @@ var e=`
         // neighbouring fragments is almost always inside one band, and
         // where it straddles a boundary both sides run and it costs what it
         // always did.
+        // Roads continue on forested slopes, beaches and bridge approaches.
+        toForest *= 1.0 - roadCoverage;
+        toRock *= 1.0 - roadCoverage;
         float wRock   = toRock;
         float wForest = toForest * (1.0 - toRock);
         float wLow    = (1.0 - toForest) * (1.0 - toRock);
@@ -669,9 +756,10 @@ var e=`
         // Shared domain warp: every band's patchwork is bent through the
         // same low-frequency field, so patches meander organically instead
         // of showing value-noise's axis-aligned blobbiness.
-        vec2 warp = vec2(groundFbm(gp * 1.1), groundFbm(gp * 1.1 + vec2(5.2, 1.3))) - 0.5;
-        float dryness = 0.0;
-        if (wRock < 1.0) {
+        vec2 warp = fields.rg - 0.5;
+        float dryness = fields.a;
+        if (uUseMeadow < 0.5) {
+            warp = vec2(groundFbm(gp * 1.1), groundFbm(gp * 1.1 + vec2(5.2, 1.3))) - 0.5;
             dryness = smoothstep(0.22, 0.75, groundFbm(gp * 0.28 + warp * 0.40) + wob * 0.24);
         }
         vec4 band = vec4(0.0);
@@ -752,6 +840,7 @@ var e=`
         return vec4(concrete, concreteMottle * 0.12 + aggregate * 0.05 - hairline * 0.10);
     }
 `,r=`
+    uniform sampler2D uLichen;
     uniform vec4 uTreeSubject;
     uniform vec4 uTreeSightline;
     varying vec3 vDecorWorldPos;
@@ -989,58 +1078,19 @@ var e=`
             vec2 grainP = vDecorLocalPos.xz * 34.0 + vDecorLocalPos.y * 23.0;
             float grain = mix(0.5, decorNoise(grainP), decorDetailFade(grainP));
 
-            // Base is this stone's own instance color (already varied per
-            // rock), shaped by the plate and ridge fields -- and the HUE
-            // walks with the plate id, cool blue-gray faces against warm
-            // tan ones, so the stone reads as mineral, never one flat gray.
-            vec3 stone = diffuseColor.rgb
-                * (0.85 + 0.30 * plateTint)
-                * (0.88 + 0.20 * ridge)
-                * (0.90 + 0.20 * grain);
-            stone *= mix(vec3(1.02, 1.00, 0.94), vec3(1.10, 0.99, 0.84), plateTint);
-
-            // FLAT per-face contrast: the facet normal is constant across
-            // each chipped face (screen-space derivatives of the local
-            // position), so hashing it hands every face its own value --
-            // bright faces stand clearly apart from dark ones, the way
-            // flat shading reads on split stone.
-            vec3 faceN = normalize(cross(dFdx(vDecorLocalPos), dFdy(vDecorLocalPos)));
-            float faceTone = decorHash(floor(faceN.xz * 4.0) + floor(faceN.y * 3.0));
-            // Skewed DOWN: the lit side already gets its brightness from
-            // the sun, so the hash mostly hands out darker faces --
-            // otherwise the whole stone bleaches toward white.
-            stone *= 0.58 + 0.55 * faceTone;
-
-            // Cracks: shadowed, and floored with dirt rather than black.
-            stone = mix(stone, stone * 0.45, crack * 0.50);
-            stone = mix(stone, vec3(0.30, 0.26, 0.20), crack * 0.30);
-
-            // Dirt staining in broad patches -- life and weather on the
-            // stone, kept gray-brown and moderate so it never tips the
-            // whole rock into mud.
-            float stain = smoothstep(0.55, 0.85,
-                decorFbm(vDecorLocalPos.xy * 5.0 + vDecorLocalPos.z * 3.0 + 2.3));
-            stone = mix(stone, vec3(0.24, 0.21, 0.17) * (0.82 + 0.28 * plateTint), stain * 0.52);
-
-            // Moss in LARGE readable patches on upward faces; sub-pixel
-            // moss merely averages back into brown at map scale.
-            float upward = smoothstep(0.15, 0.72, localDir.y);
-            float mossField = decorFbm(vDecorLocalPos.xz * 4.2 + vec2(4.7, 1.9));
-            float mossMask = upward * smoothstep(0.38, 0.55, mossField);
-            vec3 moss = vec3(0.15, 0.25, 0.08) * (0.80 + 0.45 * ridge);
-            diffuseColor.rgb = mix(stone, moss, mossMask * 0.85);
-
-            // Pale lichen flecks on the bare faces, same trick as the
-            // high mountainside -- band-limited, and kept off the moss.
-            vec2 lichP = vDecorLocalPos.xz * 26.0 + vDecorLocalPos.y * 19.0;
-            float lich = smoothstep(0.88, 0.96, decorNoise(lichP)) * decorDetailFade(lichP);
-            diffuseColor.rgb += vec3(0.13, 0.135, 0.12) * lich * (1.0 - mossMask);
-
-            // Relief reuses the fields the color came from: plates and
-            // ridges raised, seams recessed, moss a soft cushion on top.
-            // MUCH shallower than the mountainside's: deep bump on a small
-            // faceted stone drowns the flat face lighting that carries it.
-            dBumpH = plateTint * 0.25 + ridge * 0.18 - crack * 0.40 + mossMask * 0.12;
+            // Continuous triplanar lichen, with recessed fissures and a damp foot.
+            vec3 pStone = vDecorLocalPos * 0.78 + vec3(0.13, 0.36, 0.54);
+            vec3 crust = texture2D(uLichen, pStone.yz).rgb * blend.x
+                       + texture2D(uLichen, pStone.xz).rgb * blend.y
+                       + texture2D(uLichen, pStone.xy).rgb * blend.z;
+            float grit = dot(crust, vec3(0.30, 0.55, 0.15));
+            float moss = smoothstep(0.055, 0.165, crust.g - crust.b + (grain - 0.5) * 0.06);
+            float wet = smoothstep(-0.25, 0.44, localDir.y + 0.24 * (grain - 0.5));
+            float weather = (0.72 + plateTint * 0.32 + grain * 0.17) * (1.0 - 0.54 * crack);
+            vec3 slate = mix(vec3(0.95, 0.97, 1.0), vec3(1.02, 0.97, 0.89), plateTint);
+            vec3 tint = mix(slate, vec3(0.92, 1.02, 0.44), moss * 0.94);
+            diffuseColor.rgb = tint * (0.019 + 0.64 * grit * grit) * weather * mix(0.48, 1.0, wet);
+            dBumpH = ridge * 0.035 - crack * 0.062 + grit * 0.067 + moss * 0.011;
         } else if (vDecorKind < 0.5) {
             if (vDecorSpruceBark > 0.5) {
                 // Packed per vertex: integer part selects spruce/pine/birch, the
@@ -1177,7 +1227,9 @@ var e=`
                 diffuseColor.rgb * vec3(1.18, 1.10, 0.95),
                 palePatch * 0.28
             );
-            diffuseColor.rgb *= 1.0 - roughScab * 0.16;
+            vec2 grainUV = vDecorUv * vec2(37.0, 5.0);
+            float split = decorFbm(grainUV + vec2(broad * 3.2, midGrain));
+            diffuseColor.rgb *= (0.45 + split * 0.9) * (1.0 - roughScab * 0.46);
             dBumpH = broad * 0.10 + midGrain * 0.16
                 + fineGrain * 0.055 + roughScab * 0.12 - darkPatch * 0.08;
             }
