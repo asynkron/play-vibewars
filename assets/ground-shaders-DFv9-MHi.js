@@ -682,6 +682,22 @@ var e=`
             gRockSheen = wRock * mix(0.10, 0.30, rockAltitude);
         }
 
+        if (uRain.y > 0.0) {
+            // Reuse the meadow's drainage and the warped relief across hex
+            // edges. Saturation spreads beyond the pool into the soil,
+            // while steep slopes and the shore shed standing water.
+            float basin = -0.85 * wob - 0.37 * warp.x + 0.10 * (0.5 - dryness)
+                + 0.18 * (groundNoise(gp * 12.0) - 0.5) * fade.z;
+            float level = basin - 0.18 * (1.0 - uRain.y);
+            float soaked = smoothstep(-0.15, 0.22, level);
+            float flatSoil = smoothstep(0.92, 0.994, worldNormal.y) * (1.0 - gShoreStone);
+            wetFilm = uRain.y * (0.56 + 0.44 * soaked) * (1.0 - gShoreStone);
+            puddle = uRain.y * smoothstep(0.16, 0.30, level) * flatSoil;
+            band.rgb *= mix(vec3(1.0), vec3(0.50, 0.62, 0.60), wetFilm);
+            float mud = smoothstep(0.04, 0.21, level) * flatSoil * uRain.y;
+            band.rgb = mix(band.rgb, vec3(0.105, 0.062, 0.032), mud * 0.60 * (1.0 - wRock));
+        }
+
         // Relief for the bump pass (normal_fragment below): each band's
         // height field reuses the values its color was already computed
         // from, so light and shadow fall exactly where the color says they
@@ -728,6 +744,11 @@ var e=`
         vec3 concrete = uConcreteColor * (0.84 + 0.24 * concreteMottle);
         concrete = mix(concrete, uConcreteColor * 0.56, hairline * 0.30);
         concrete = mix(concrete, vec3(0.64, 0.63, 0.59), aggregate * 0.22);
+        if (uRain.y > 0.0) {
+            wetFilm = uRain.y;
+            puddle = uRain.y * (1.0 - smoothstep(0.22, 0.29, concreteMottle));
+            concrete *= 1.0 - wetFilm * 0.47;
+        }
         return vec4(concrete, concreteMottle * 0.12 + aggregate * 0.05 - hairline * 0.10);
     }
 `,r=`
